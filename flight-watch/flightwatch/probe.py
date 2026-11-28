@@ -30,7 +30,15 @@ def main() -> None:
     if not latam_only and trips:
         t = trips[0]
         t0 = time.time()
-        its = google_flights.search(cfg.origin, cfg.destination, t, "economy")
+        its = []
+        for attempt in range(4):
+            try:
+                its = google_flights.search(cfg.origin, cfg.destination, t, "economy")
+            except Exception as e:
+                print(f"[GF] tentativa {attempt + 1}: {type(e).__name__}: {str(e)[:120]}")
+            if its:
+                break
+            time.sleep(8)
         print(f"[GF] {t.outbound}->{t.inbound}: {len(its)} itinerários em {time.time() - t0:.0f}s")
         for it in its:
             print(f"[GF] R$ {it.price_brl} {it.airlines}")
@@ -40,8 +48,6 @@ def main() -> None:
 
         # Página de reserva do itinerário mais barato: procura texto de bagagem.
         if its:
-            from fast_flights import fetch_flights_html
-            from fast_flights.querying import Query
             url = its[0].url
             print(f"[BAG] página: {url}")
             try:
