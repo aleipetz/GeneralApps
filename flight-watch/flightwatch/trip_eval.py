@@ -116,17 +116,23 @@ def _cheapest(idx, prices):
     return min(idx, key=lambda i: prices[i]) if idx else None
 
 
-def pick_outbounds(legs: list[dict], prices: list[int], rules: Rules, n: int = 4) -> list[int]:
+def pick_outbounds(legs: list[dict], prices: list[int], rules: Rules, n: int = 6) -> list[int]:
     """Idas a explorar: a mais barata viável, a mais barata sem perder trabalho,
-    a mais barata chegando antes do dia do evento e a mais barata que junta as duas."""
+    a mais barata chegando antes do dia do evento, a mais barata que junta as duas,
+    a mais barata chegando no dia (arriscada), a que perde menos horas de trabalho
+    e a última saída que ainda chega a tempo (logo antes do evento)."""
     evs = [evaluate(l, None, rules) for l in legs]
     viable = [i for i, e in enumerate(evs) if e.get("risk") != "perde"]
     no_work = [i for i in viable if evs[i]["out_work_h"] == 0]
     safe = [i for i in viable if evs[i].get("risk", "seguro") == "seguro"]
     both = [i for i in safe if evs[i]["out_work_h"] == 0]
+    risky = [i for i in viable if evs[i].get("risk") == "arriscado"]
+    least_work = min(viable, key=lambda i: (evs[i]["out_work_h"], prices[i])) if viable else None
+    latest = max(viable, key=lambda i: (legs[i]["segments"][0]["dep"], -prices[i])) if viable else None
     out = []
     for i in (_cheapest(viable, prices), _cheapest(no_work, prices), _cheapest(safe, prices),
-              _cheapest(both, prices), *sorted(viable, key=lambda i: prices[i])):
+              _cheapest(both, prices), _cheapest(risky, prices), least_work, latest,
+              *sorted(viable, key=lambda i: prices[i])):
         if i is not None and i not in out:
             out.append(i)
         if len(out) >= n:

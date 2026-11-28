@@ -42,3 +42,11 @@ def test_pick_outbounds_prefers_profiles():
             leg("2027-01-16 06:00", "2027-01-16 18:00")]   # perde o casamento
     picked = trip_eval.pick_outbounds(legs, [5000, 6000, 4000, 3000], RULES)
     assert 3 not in picked and set(picked) >= {0, 1, 2}
+
+
+def test_pick_outbounds_keeps_latest_departure():
+    legs = [leg("2027-01-15 06:00", "2027-01-15 20:00"),
+            leg("2027-01-15 18:40", "2027-01-16 06:00"),   # logo antes do casamento, cara
+            leg("2027-01-15 17:10", "2027-01-16 06:50")]
+    picked = trip_eval.pick_outbounds(legs, [5000, 9000, 6000], RULES)
+    assert 1 in picked

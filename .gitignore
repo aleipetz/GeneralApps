@@ -150,3 +150,7 @@ vite.config.ts.timestamp-*
 
 # flight-watch
 flight-watch/probe-out/
+
+# Python
+__pycache__/
+*.pyc
