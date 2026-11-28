@@ -27,7 +27,7 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q tests
-      - run: python -m flightwatch.probe probe-out
+      - run: python -m flightwatch.probe probe-out | grep -E "^\[RAW\]|Traceback|Error" | cut -c1-2200
       - uses: actions/upload-artifact@v4
         if: always()
         with:

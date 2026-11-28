@@ -33,7 +33,35 @@ def main() -> None:
     # A/B de bagagem: mesma busca sem mala, com 1 mala e sem mala de novo.
     # Se o filtro funciona, "com mala" fica >= "sem mala" e às vezes maior;
     # a repetição sem mala mostra quanto o preço oscila sozinho.
+    # Dados brutos de cada opção, para achar a informação de bagagem.
     if not latam_only:
+        from fast_flights import fetch_flights_html
+        for t in trips[3:7]:
+            for bags in (0, 1):
+                q = google_flights.build_query(cfg.origin, cfg.destination, t, "economy", bags)
+                for attempt in range(3):
+                    html = fetch_flights_html(q)
+                    if "data:" in html and '"ds:1"' in html or "ds:1" in html:
+                        try:
+                            from selectolax.lexbor import LexborHTMLParser
+                            js = LexborHTMLParser(html).css_first(r"script.ds\:1").text()
+                            data = json.loads(js.split("data:", 1)[1].rsplit(",", 1)[0])
+                            opts = data[3][0] or []
+                        except Exception as e:
+                            opts = []
+                            print("parse", e)
+                        if opts:
+                            break
+                    time.sleep(8)
+                print(f"[RAW] {t.outbound} bags={bags} opções={len(opts)}")
+                for k in opts[:6]:
+                    flight = k[0]
+                    print("[RAW]  ", k[1][0][1], flight[1], "| sem trechos:",
+                          json.dumps([x for i, x in enumerate(flight) if i != 2], ensure_ascii=False)[:1500])
+                    print("[RAW]   preço/k[1:]:", json.dumps(k[1:], ensure_ascii=False)[:600])
+                time.sleep(3)
+
+    if False:
         for t in [trips[i] for i in range(2, min(len(trips), 14), 2)]:
             res = []
             for bags in (0, 1, 0):
