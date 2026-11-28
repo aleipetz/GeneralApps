@@ -60,6 +60,13 @@ def test_realert_only_on_further_drop():
     assert detect.filter_already_alerted(d2, state, RULES) == d2
 
 
+def test_prices_without_bags_ignored():
+    hist = history()
+    cur = obs(5200)
+    cur.checked_bags = 1
+    assert detect.baseline_for(cur, hist, RULES, NOW) == (None, 0)
+
+
 def test_other_pattern_ignored():
     hist = [obs(15000, outbound=f"2027-01-{10 + i:02d}") for i in range(6)]
     for h in hist:

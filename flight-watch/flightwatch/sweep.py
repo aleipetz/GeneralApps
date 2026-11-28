@@ -16,11 +16,11 @@ def search_once(cfg, trip, cabin) -> store.Observation:
     """Busca com novas tentativas: o Google às vezes devolve a página sem
     resultados para uma data que tem voos, então resultado vazio também é
     repetido (até 3 tentativas no total)."""
-    url = google_flights.build_query(cfg.origin, cfg.destination, trip, cabin).url()
+    url = google_flights.build_query(cfg.origin, cfg.destination, trip, cabin, cfg.checked_bags).url()
     error, offers, attempts = None, [], 0
     for attempts in range(1, 4):
         try:
-            offers = google_flights.search(cfg.origin, cfg.destination, trip, cabin)
+            offers = google_flights.search(cfg.origin, cfg.destination, trip, cabin, cfg.checked_bags)
             error = None
         except Exception as e:
             error = f"{type(e).__name__}: {e}"[:200]
@@ -35,7 +35,7 @@ def search_once(cfg, trip, cabin) -> store.Observation:
         ts=store.now_iso(), source="google_flights", cabin=cabin,
         outbound=trip.outbound.isoformat(), inbound=trip.inbound.isoformat(),
         pattern=trip.pattern.name, min_price=offers[0].price_brl if offers else None,
-        offers=keep, url=url, error=error, attempts=attempts)
+        offers=keep, url=url, error=error, attempts=attempts, checked_bags=cfg.checked_bags)
 
 
 def confirm(cfg, trips, deals: list[detect.Deal]) -> list[detect.Deal]:

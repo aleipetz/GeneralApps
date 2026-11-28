@@ -47,7 +47,8 @@ def total_minutes(segments) -> int:
     return total
 
 
-def build_query(origin: str, destination: str, trip: TripDates, cabin: str):
+def build_query(origin: str, destination: str, trip: TripDates, cabin: str,
+                checked_bags: int = 0):
     p = trip.pattern
     return create_query(
         flights=[
@@ -70,12 +71,15 @@ def build_query(origin: str, destination: str, trip: TripDates, cabin: str):
         trip="round-trip",
         language="pt-BR",
         currency="BRL",
+        checked_bags=checked_bags,
     )
 
 
-def search(origin: str, destination: str, trip: TripDates, cabin: str) -> list[CashOffer]:
-    """Opções de ida (com preço total de ida e volta) que respeitam as janelas de horário."""
-    q = build_query(origin, destination, trip, cabin)
+def search(origin: str, destination: str, trip: TripDates, cabin: str,
+           checked_bags: int = 0) -> list[CashOffer]:
+    """Opções de ida (com preço total de ida e volta, incluindo `checked_bags`
+    malas despachadas) que respeitam as janelas de horário."""
+    q = build_query(origin, destination, trip, cabin, checked_bags)
     try:
         results = get_flights(q)
     except FlightsNotFound:

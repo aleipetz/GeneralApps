@@ -4,6 +4,9 @@
 origin = "GRU"
 destination = "BER"
 cabins = ["economy", "business"]
+# Malas despachadas por passageiro incluídas no preço. O Google Flights soma a
+# taxa estimada da mala quando a tarifa não a inclui (ex.: tarifas "light").
+checked_bags = 1
 
 # Janela das datas de ida: de hoje + min_days_ahead até hoje + max_days_ahead (~6 meses).
 min_days_ahead = 0

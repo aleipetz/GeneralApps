@@ -34,6 +34,11 @@ def _flight(o: Observation) -> str:
             + (f" · {dur} total" if dur else ""))
 
 
+def _bags(obs: list[Observation]) -> str:
+    n = obs[0].checked_bags if obs else 0
+    return f" · com {n} mala despachada" if n == 1 else (f" · com {n} malas despachadas" if n else "")
+
+
 def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
           cabins: list[str]) -> tuple[str, str, str, bytes]:
     """Devolve (assunto, texto, html, csv)."""
@@ -110,7 +115,7 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
                  "<p>Nenhuma data abaixo da média nesta varredura (o histórico ainda está se formando).</p>")
     html = (
         "<div style='font-family:sans-serif;font-size:14px'>"
-        f"<p>Varredura <b>{origin}⇄{dest}</b> · ida e volta · 1 adulto · coletado {collected}<br>"
+        f"<p>Varredura <b>{origin}⇄{dest}</b> · ida e volta · 1 adulto{_bags(obs)} · coletado {collected}<br>"
         f"{len(obs)} buscas: {len(obs) - failed - empty} com preço, {empty} sem voos na janela, {failed} com erro.</p>"
         "<table border=1 cellpadding=6 cellspacing=0 style='border-collapse:collapse'>"
         "<tr><th>Cabine</th><th>Mais barato</th><th>Mediana</th><th>Datas</th></tr>"
@@ -121,7 +126,7 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
         "formato de viagem (sex-noite ou sáb-manhã). Fundo verde = mais barato do mês na cabine. Clique no preço "
         "para abrir a busca no Google Flights. Preços de ida e volta no momento da coleta; o voo "
         "mostrado e a duração total (com conexões) são da ida. Detalhes das 3 melhores opções por data no CSV anexo.</p></div>")
-    text = (f"Varredura {origin}⇄{dest} · coletado {collected}\n"
+    text = (f"Varredura {origin}⇄{dest}{_bags(obs)} · coletado {collected}\n"
             f"{len(obs)} buscas: {len(obs) - failed - empty} com preço, {empty} sem voos, {failed} com erro\n\n"
             + "\n".join(summary_txt) + "\n" + "\n".join(txt_rows) + "\n")
 

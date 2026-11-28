@@ -11,7 +11,9 @@ de nuvem, então essa coleta vai rodar num computador pessoal).
    (`.github/workflows/flight-watch.yml`): para cada par de datas do
    `config.toml` (ida na sexta e volta no domingo 16 dias depois, qualquer
    horário, com idas nos próximos ~6 meses) e cada cabine (econômica e
-   executiva), busca o menor preço de ida e volta no Google Flights. São ~52
+   executiva), busca o menor preço de ida e volta no Google Flights **com 1 mala
+   despachada incluída** (`checked_bags` no config; o Google soma a taxa da mala
+   quando a tarifa não a inclui). São ~52
    buscas, que levam ~5 min. O relatório traz companhias, conexões, horário de
    saída e duração total da ida (voo + conexões).
 2. **Histórico**: cada busca vira uma linha em `data/cash/AAAA-MM.jsonl`, guardada
