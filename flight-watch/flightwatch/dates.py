@@ -17,12 +17,14 @@ FIXED = DatePattern(name="datas fixas", outbound_weekday=-1, trip_days=0)
 def trip_dates(cfg: Config, today: date) -> list[TripDates]:
     """Todos os pares (ida, volta), em ordem de data. Com datas fixas no config,
     são todas as combinações de ida × volta (volta depois da ida, ida no futuro)."""
+    windows = list(cfg.date_windows)
     if cfg.outbound_dates:
-        return sorted(
-            (TripDates(date.fromisoformat(o), date.fromisoformat(r), FIXED)
-             for o in cfg.outbound_dates for r in cfg.return_dates
-             if date.fromisoformat(r) > date.fromisoformat(o) >= today),
-            key=lambda t: (t.outbound, t.inbound))
+        windows.append({"outbound_dates": cfg.outbound_dates, "return_dates": cfg.return_dates})
+    if windows:
+        pairs = {(date.fromisoformat(o), date.fromisoformat(r))
+                 for w in windows for o in w["outbound_dates"] for r in w["return_dates"]}
+        return sorted((TripDates(o, r, FIXED) for o, r in pairs if r > o >= today),
+                      key=lambda t: (t.outbound, t.inbound))
     start = today + timedelta(days=cfg.min_days_ahead)
     end = today + timedelta(days=cfg.max_days_ahead)
     out: list[TripDates] = []

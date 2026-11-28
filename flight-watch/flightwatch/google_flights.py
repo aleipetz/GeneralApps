@@ -66,10 +66,12 @@ class Itinerary:
     inbound: dict | None                 # None se não deu para obter a volta
     url: str
     airlines: list[str] = field(default_factory=list)
+    eval: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {"price_brl": self.price_brl, "airlines": self.airlines,
-                "outbound": self.outbound, "inbound": self.inbound, "url": self.url}
+                "outbound": self.outbound, "inbound": self.inbound, "url": self.url,
+                "eval": self.eval}
 
 
 def build_query(origin: str, destination: str, trip: TripDates, cabin: str):
@@ -94,12 +96,23 @@ def _return_options(q, rq):
 
 
 def search(origin: str, destination: str, trip: TripDates, cabin: str,
-           n_outbound: int = 3, n_return: int = 2) -> list[Itinerary]:
+           pick_outbounds=None, pick_returns=None, evaluate=None) -> list[Itinerary]:
+    """Itinerários completos para um par de datas.
+
+    pick_outbounds(legs, precos) -> índices das idas a explorar;
+    pick_returns(ida, legs, precos) -> índices das voltas a guardar;
+    evaluate(ida, volta) -> dict guardado em cada itinerário ("eval").
+    Sem eles: as 3 idas mais baratas e as 2 voltas mais baratas de cada.
+    """
     q = build_query(origin, destination, trip, cabin)
     outs = sorted((f for f in get_flights(q) if f.price and f.flights), key=lambda f: f.price)
+    out_legs = [leg(o) for o in outs]
+    chosen = (pick_outbounds(out_legs, [o.price for o in outs]) if pick_outbounds
+              else list(range(min(3, len(outs)))))
     itins: list[Itinerary] = []
-    for o in outs[:n_outbound]:
-        rets = []
+    for i in chosen:
+        o, ol = outs[i], out_legs[i]
+        rets, rq = [], None
         if o.select_token:
             try:
                 rq = select_flight(q, o)
@@ -107,16 +120,24 @@ def search(origin: str, destination: str, trip: TripDates, cabin: str,
             except Exception:
                 rets = []
             # Preço da volta é o total da viagem: nunca menor que o da ida escolhida.
-            rets = [r for r in rets if r.price >= o.price * 0.9]
+            rets = sorted((r for r in rets if r.price >= o.price * 0.9), key=lambda r: r.price)
         if not rets:
-            itins.append(Itinerary(o.price, leg(o), None, q.url(), list(o.airlines)))
+            it = Itinerary(o.price, ol, None, q.url(), list(o.airlines))
+            it.eval = evaluate(ol, None) if evaluate else {}
+            itins.append(it)
             continue
-        for r in sorted(rets, key=lambda r: r.price)[:n_return]:
+        ret_legs = [leg(r) for r in rets]
+        keep = (pick_returns(ol, ret_legs, [r.price for r in rets]) if pick_returns
+                else list(range(min(2, len(rets)))))
+        for j in keep:
+            r = rets[j]
             try:
                 url = select_flight(rq, r).url()
             except Exception:
                 url = rq.url()
             airlines = list(dict.fromkeys([*o.airlines, *r.airlines]))
-            itins.append(Itinerary(r.price, leg(o), leg(r), url, airlines))
+            it = Itinerary(r.price, ol, ret_legs[j], url, airlines)
+            it.eval = evaluate(ol, ret_legs[j]) if evaluate else {}
+            itins.append(it)
     # itinerários completos primeiro; depois por preço
     return sorted(itins, key=lambda i: (i.inbound is None, i.price_brl))
