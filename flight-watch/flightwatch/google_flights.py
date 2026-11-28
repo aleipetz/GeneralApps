@@ -139,5 +139,12 @@ def search(origin: str, destination: str, trip: TripDates, cabin: str,
             it = Itinerary(r.price, ol, ret_legs[j], url, airlines)
             it.eval = evaluate(ol, ret_legs[j]) if evaluate else {}
             itins.append(it)
-    # itinerários completos primeiro; depois por preço
-    return sorted(itins, key=lambda i: (i.inbound is None, i.price_brl))
+    # sem repetidos (mesmos voos); completos primeiro; depois por preço
+    seen, unique = set(), []
+    for it in sorted(itins, key=lambda i: (i.inbound is None, i.price_brl)):
+        key = tuple((s["flight"], s["dep"]) for l in (it.outbound, it.inbound or {"segments": []})
+                    for s in l["segments"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(it)
+    return unique
