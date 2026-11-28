@@ -3,12 +3,15 @@ from datetime import date
 from flightwatch import config, dates
 
 
-def test_fridays_to_sundays_six_months():
+def test_fixed_dates_all_combinations():
     cfg = config.load()
-    today = date(2026, 11, 13)  # sexta
-    trips = dates.trip_dates(cfg, today)
-    assert 24 <= len(trips) <= 27
-    for t in trips:
-        assert t.outbound.weekday() == 4 and t.inbound.weekday() == 6
-        assert (t.outbound - today).days <= 183
-    assert trips[0].outbound == today
+    trips = dates.trip_dates(cfg, date(2026, 11, 28))
+    assert len(trips) == len(cfg.outbound_dates) * len(cfg.return_dates) == 20
+    assert all(t.inbound > t.outbound for t in trips)
+    assert (trips[0].outbound, trips[0].inbound) == (date(2027, 1, 7), date(2027, 1, 17))
+
+
+def test_past_outbound_dates_skipped():
+    cfg = config.load()
+    trips = dates.trip_dates(cfg, date(2027, 1, 10))
+    assert {t.outbound for t in trips} == {date(2027, 1, 14), date(2027, 1, 15)}

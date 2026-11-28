@@ -28,14 +28,13 @@ def search_once(cfg, trip, cabin) -> store.Observation:
             break
         if attempts < 3:
             time.sleep(random.uniform(6, 12))
-    keep = [{k: v for k, v in o.to_dict().items() if k in (
-        "price_brl", "airlines", "stops", "outbound_departure", "outbound_arrival",
-        "duration_min", "total_duration_min", "connections")} for o in offers[:3]]
+    keep = [o.to_dict() for o in offers[:4]]
     return store.Observation(
         ts=store.now_iso(), source="google_flights", cabin=cabin,
         outbound=trip.outbound.isoformat(), inbound=trip.inbound.isoformat(),
         pattern=trip.pattern.name, min_price=offers[0].price_brl if offers else None,
-        offers=keep, url=url, error=error, attempts=attempts)
+        offers=keep, url=url, error=error, attempts=attempts,
+        route=f"{cfg.origin}-{cfg.destination}")
 
 
 def confirm(cfg, trips, deals: list[detect.Deal]) -> list[detect.Deal]:

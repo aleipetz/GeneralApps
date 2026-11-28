@@ -24,6 +24,8 @@ class Config:
     min_days_ahead: int
     max_days_ahead: int
     patterns: list[DatePattern] = field(default_factory=list)
+    outbound_dates: list[str] = field(default_factory=list)
+    return_dates: list[str] = field(default_factory=list)
     miles_value_per_thousand_brl: float = 25.0
     pause_seconds: tuple[float, float] = (2.0, 5.0)
     report_mode: str = "digest"
@@ -47,9 +49,11 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         origin=route["origin"],
         destination=route["destination"],
         cabins=route["cabins"],
+        outbound_dates=route.get("outbound_dates", []),
+        return_dates=route.get("return_dates", []),
         min_days_ahead=route["min_days_ahead"],
         max_days_ahead=route["max_days_ahead"],
-        patterns=[DatePattern(**p) for p in route["date_pattern"]],
+        patterns=[DatePattern(**p) for p in route.get("date_pattern", [])],
         miles_value_per_thousand_brl=raw["miles"]["value_per_thousand_brl"],
         pause_seconds=tuple(raw.get("sweep", {}).get("pause_seconds", (2.0, 5.0))),
         report_mode=raw.get("report", {}).get("mode", "digest"),

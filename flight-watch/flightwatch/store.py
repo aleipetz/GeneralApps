@@ -21,6 +21,8 @@ class Observation:
     url: str
     error: str | None = None
     attempts: int = 1
+    checked_bags: int = 0   # malas despachadas incluídas no preço
+    route: str = "GRU-BER"  # origem-destino (dados antigos eram GRU-BER)
 
     @property
     def key(self) -> str:

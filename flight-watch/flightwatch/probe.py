@@ -1,63 +1,81 @@
-"""Fase 0: testa as fontes grátis com poucas buscas e imprime um resumo.
+"""Diagnóstico das fontes. Uso: python -m flightwatch.probe [saida/] [--latam | --latam-only]
 
-Uso: python -m flightwatch.probe [saida/] [--latam-only]
+Por padrão: uma busca completa de ida e volta no Google Flights (mostra os
+itinerários) e uma inspeção da página de reserva atrás de informação de
+bagagem. --latam inclui o teste do site da LATAM; --latam-only só ele.
 """
 import json
+import re
 import sys
 import time
 import traceback
 from datetime import date
 from pathlib import Path
 
-from . import config, dates, google_flights, latam
+from . import config, dates, digest, google_flights, latam
+
+BAG_WORDS = re.compile(r"(bagag|mala|bag(?:s|gage)?\b|checked|despach|carry)", re.I)
 
 
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     latam_only = "--latam-only" in sys.argv
+    with_latam = latam_only or "--latam" in sys.argv
     outdir = Path(args[0] if args else "probe-out")
     outdir.mkdir(parents=True, exist_ok=True)
     cfg = config.load()
     trips = dates.trip_dates(cfg, date.today())
-    print(f"{len(trips)} pares de datas na janela; "
-          f"{len(trips) * len(cfg.cabins)} buscas por varredura completa")
+    print(f"{len(trips)} pares de datas")
 
-    # Amostra: ~1, 3 e 6 meses à frente, um de cada padrão.
-    sample = [trips[i] for i in (2, 3, 16, 17, 46) if i < len(trips)]
-    report = {"google_flights": [], "latam": []}
-
-    for t in ([] if latam_only else sample):
-        for cabin in cfg.cabins:
-            t0 = time.time()
+    if not latam_only and trips:
+        t = trips[0]
+        t0 = time.time()
+        its = []
+        for attempt in range(4):
             try:
-                offers = google_flights.search(cfg.origin, cfg.destination, t, cabin)
-                err = None
+                its = google_flights.search(cfg.origin, cfg.destination, t, "economy")
             except Exception as e:
-                offers, err = [], f"{type(e).__name__}: {e}"[:300]
-                traceback.print_exc()
-            row = {"outbound": str(t.outbound), "inbound": str(t.inbound),
-                   "pattern": t.pattern.name, "cabin": cabin, "n": len(offers),
-                   "seconds": round(time.time() - t0, 1), "error": err,
-                   "top3": [o.to_dict() for o in offers[:3]]}
-            report["google_flights"].append(row)
-            best = offers[0] if offers else None
-            print(f"[GF] {t.outbound}->{t.inbound} {cabin:8} n={len(offers):3} "
-                  f"min=R${best.price_brl if best else '-'} "
-                  f"{(best.airlines, best.stops, best.outbound_departure) if best else err}")
-            time.sleep(2)
+                print(f"[GF] tentativa {attempt + 1}: {type(e).__name__}: {str(e)[:120]}")
+            if its:
+                break
+            time.sleep(8)
+        print(f"[GF] {t.outbound}->{t.inbound}: {len(its)} itinerários em {time.time() - t0:.0f}s")
+        for it in its:
+            print(f"[GF] R$ {it.price_brl} {it.airlines}")
+            for title, l in (("IDA", it.outbound), ("VOLTA", it.inbound)):
+                print(f"[GF]   {title}: " + "\n[GF]     ".join(digest.leg_lines(l)))
+            print(f"[GF]   {it.url}")
 
-    for cabin in cfg.cabins:
+        # Página de reserva do itinerário mais barato: procura texto de bagagem.
+        if its:
+            url = its[0].url
+            print(f"[BAG] página: {url}")
+            try:
+                from primp import Client
+                html = Client(impersonate="chrome_145", impersonate_os="macos").get(url).text
+                (outdir / "booking.html").write_text(html)
+                hits = [m.start() for m in BAG_WORDS.finditer(html)]
+                print(f"[BAG] {len(html)} caracteres, {len(hits)} ocorrências de palavras de bagagem")
+                seen = set()
+                for pos in hits:
+                    snip = re.sub(r"\s+", " ", html[max(0, pos - 160): pos + 200])
+                    key = snip[140:220]
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    print(f"[BAG] ...{snip}...")
+                    if len(seen) >= 25:
+                        break
+            except Exception:
+                traceback.print_exc()
+
+    for cabin in (cfg.cabins if with_latam and trips else []):
         try:
-            s = latam.probe(cfg.origin, cfg.destination, sample[2], cabin, outdir)
+            s = latam.probe(cfg.origin, cfg.destination, trips[0], cabin, outdir)
         except Exception as e:
             s = {"cabin": cabin, "error": f"{type(e).__name__}: {e}"[:300]}
             traceback.print_exc()
-        report["latam"].append(s)
         print(f"[LATAM] {cabin}: title={s.get('title')!r} error={s.get('error')}")
-        for r in s.get("responses", [])[:40]:
-            print("   ", r)
-
-    (outdir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
