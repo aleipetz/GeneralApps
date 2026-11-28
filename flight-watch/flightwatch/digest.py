@@ -125,6 +125,8 @@ PROFILES = [
      lambda e: e.get("risk") == "seguro"),
     ("⚠️ Arriscada", "chega no próprio dia 16 — atraso ou cancelamento pode fazer perder o casamento",
      lambda e: e.get("risk") == "arriscado"),
+    ("⏱ Última saída que ainda chega a tempo", "a ida que sai mais tarde e ainda chega antes do evento (mais arriscada)",
+     "latest"),
     ("🏖 Mais fins de semana no Brasil", "maior número de dias de fim de semana aproveitados; a mais barata entre elas",
      None),
     ("💸 Mais barata de todas", "independente de risco e de horas perdidas", lambda e: e.get("risk") != "perde"),
@@ -149,7 +151,12 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
     # ---------- melhores por perfil ----------
     prof_html, prof_txt = [], []
     for name, desc, cond in PROFILES:
-        if cond is None:
+        if cond == "latest":
+            cands = [(o, it) for o, it in all_its if (it.get("eval") or {}).get("risk") in ("seguro", "arriscado")]
+            if cands:
+                last_dep = max(it["outbound"]["segments"][0]["dep"] for _, it in cands)
+                cands = [(o, it) for o, it in cands if it["outbound"]["segments"][0]["dep"] == last_dep]
+        elif cond is None:
             most = max((len(it.get("eval", {}).get("weekend_days", [])) for _, it in all_its), default=0)
             cands = [(o, it) for o, it in all_its
                      if len(it.get("eval", {}).get("weekend_days", [])) == most
@@ -164,6 +171,41 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
         h, t = _card(o, it, origin, dest, f"<b>{name}</b> <small style='color:#666'>— {desc}</small>", event_name)
         prof_html.append(h)
         prof_txt.append(t)
+
+    # ---------- idas na véspera do evento (logo antes do casamento) ----------
+    eve_html, eve_txt = "", ""
+    if rules is not None and rules.event_at:
+        eve_day = (rules.event_at - timedelta(days=1)).date().isoformat()
+        best_by_out: dict[str, tuple] = {}
+        for o, it in [(o, it) for o in obs for it in o.offers]:
+            if o.outbound != eve_day and not o.outbound == rules.event_at.date().isoformat():
+                continue
+            key = _short_leg(it.get("outbound"))
+            if key not in best_by_out or it["price_brl"] < best_by_out[key][1]["price_brl"]:
+                best_by_out[key] = (o, it)
+        if best_by_out:
+            rows = []
+            for o, it in sorted(best_by_out.values(), key=lambda x: x[1]["outbound"]["segments"][0]["dep"]):
+                ev = it.get("eval") or {}
+                rows.append(
+                    "<tr>"
+                    f"<td><small>{escape(_short_leg(it.get('outbound')))}</small></td>"
+                    f"<td>{RISK_ICON.get(ev.get('risk'), '')} {_num(ev.get('event_margin_h', 0))}h</td>"
+                    f"<td><small>{_num(ev.get('out_work_h', 0))}h</small></td>"
+                    f"<td><a href=\"{escape(it.get('url') or o.url)}\"><b>{brl(it['price_brl'])}</b></a><br>"
+                    f"<small>volta {_day(o.inbound)}</small></td>"
+                    f"<td><small>{escape(_short_leg(it.get('inbound')))}</small></td></tr>")
+                eve_txt += (f"\n  {_short_leg(it.get('outbound'))} | margem {_num(ev.get('event_margin_h', 0))}h | "
+                            f"{_num(ev.get('out_work_h', 0))}h de trabalho na ida | {brl(it['price_brl'])} "
+                            f"(volta {_day(o.inbound)}: {_short_leg(it.get('inbound'))})")
+            eve_html = (
+                f"<h3>⏱ Ida na véspera ({_day(eve_day)}), logo antes do {event_name}</h3>"
+                "<p style='color:#666;font-size:12px'>Todas as idas encontradas saindo na véspera, por horário de saída. "
+                "Preço = a volta mais barata encontrada com essa ida. ⚠️ = chega no dia do evento.</p>"
+                "<table border=1 cellpadding=5 cellspacing=0 style='border-collapse:collapse;font-size:13px'>"
+                "<tr><th>Ida</th><th>Margem até o evento</th><th>Trabalho perdido na ida</th><th>Preço</th><th>Volta</th></tr>"
+                + "".join(rows) + "</table>")
+            eve_txt = f"\n\n== IDA NA VÉSPERA ({_day(eve_day)}) ==" + eve_txt
 
     # ---------- matriz ida × volta ----------
     outs = sorted({o.outbound for o in obs})
@@ -232,7 +274,7 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
         f"<p><b>{origin} ⇄ {dest}</b> · {cabin_label} · ida e volta · 1 adulto · coletado {collected}</p>"
         f"<p>{summary}</p><p style='color:#555;font-size:12px'>{escape(assumptions)}</p>"
         f"<p style='background:#fff4e0;padding:6px 8px;border-radius:4px'>⚠️ {escape(BAG_NOTE)}</p>"
-        "<h3>Melhores opções por perfil</h3>" + "".join(prof_html)
+        "<h3>Melhores opções por perfil</h3>" + "".join(prof_html) + eve_html
         + "<h3>Menor preço por combinação</h3>" + matrix
         + "<h3>Todas as combinações</h3>"
         "<p style='color:#666;font-size:12px'>Horários locais de cada aeroporto. Preço = ida e volta por pessoa. "
@@ -240,7 +282,7 @@ def build(obs: list[Observation], deals: list[Deal], origin: str, dest: str,
         "chegam antes do dia 16 ou aproveitam mais o fim de semana.</p>"
         + "".join(combo_html) + "</div>")
     text = (f"{origin} ⇄ {dest} · {cabin_label} · coletado {collected}\n{summary}\n{assumptions}\n{BAG_NOTE}\n"
-            "Horários locais de cada aeroporto.\n\n== MELHORES OPÇÕES POR PERFIL ==" + "".join(prof_txt)
+            "Horários locais de cada aeroporto.\n\n== MELHORES OPÇÕES POR PERFIL ==" + "".join(prof_txt) + eve_txt
             + "\n== TODAS AS COMBINAÇÕES ==" + "\n".join(combo_txt) + "\n")
     safe = [(o, it) for o, it in all_its if (it.get("eval") or {}).get("risk") == "seguro"]
     if safe:
