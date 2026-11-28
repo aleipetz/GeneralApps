@@ -2,19 +2,31 @@ from flightwatch import digest
 from flightwatch.store import Observation
 
 
-def o(cabin, out, price, error=None):
-    offers = [] if price is None else [{"price_brl": price, "airlines": ["KLM"], "stops": 1,
-                                         "outbound_departure": f"{out} 20:40"}]
-    return Observation(ts="2026-11-13T10:17:00+00:00", source="google_flights", cabin=cabin,
-                       outbound=out, inbound=out, pattern="p", min_price=price,
-                       offers=offers, url="https://x", error=error)
+def leg(dep, arr, frm, to, via="FRA"):
+    return {"airlines": ["Lufthansa"], "stops": 1, "connections": [via], "total_duration_min": 1000,
+            "segments": [
+                {"from": frm, "to": via, "dep": dep, "arr": dep[:11] + "07:40", "flight": "LH 171", "duration_min": 70},
+                {"from": via, "to": to, "dep": dep[:11] + "10:00", "arr": arr, "flight": "LH 506", "duration_min": 720},
+            ]}
 
 
-def test_digest_has_every_date_and_csv():
-    obs = [o("economy", "2027-01-22", 6865), o("business", "2027-01-22", 21354),
-           o("economy", "2027-02-05", None), o("business", "2027-02-05", None, error="Timeout")]
-    subj, text, html, csv_bytes = digest.build(obs, [], "GRU", "BER", ["economy", "business"])
-    assert "R$ 6.865" in subj and "R$ 21.354" in subj
-    assert "sem voos" in html and "erro" in html and "jan/2027" in html and "fev/2027" in html
+def o(out, inb, price):
+    offers = [] if price is None else [{
+        "price_brl": price, "airlines": ["Lufthansa"], "url": "https://x",
+        "outbound": leg(f"{out} 06:30", f"{out} 18:30", "BER", "GRU"),
+        "inbound": leg(f"{inb} 06:30", f"{inb[:8]}{int(inb[8:]) + 1:02d} 05:10", "GRU", "BER"),
+    }]
+    return Observation(ts="2026-11-28T10:17:00+00:00", source="google_flights", cabin="economy",
+                       outbound=out, inbound=inb, pattern="datas fixas", min_price=price,
+                       offers=offers, url="https://x", route="BER-GRU")
+
+
+def test_digest_matrix_and_local_times():
+    obs = [o("2027-01-07", "2027-01-17", 5200), o("2027-01-08", "2027-01-17", None)]
+    subj, text, html, csv_bytes = digest.build(obs, [], "BER", "GRU", ["economy"])
+    assert "R$ 5.200" in subj
+    assert "sai BER qui 07/01 06:30" in text and "chega GRU qui 07/01 18:30" in text
+    assert "conexão de 2h20 em FRA" in text
+    assert "sem voos" in html and "NÃO verificada" in html
     lines = csv_bytes.decode("utf-8-sig").strip().splitlines()
-    assert len(lines) == 5  # cabeçalho + 4 buscas
+    assert len(lines) == 3

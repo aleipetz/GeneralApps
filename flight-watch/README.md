@@ -1,21 +1,17 @@
 # flight-watch
 
-Monitor de preços de passagens GRU ⇄ BER que avisa por e-mail quando aparece
-preço abaixo da média. Fase atual: **preço em dinheiro** (Google Flights).
-Milhas LATAM Pass estão em teste à parte (o site da LATAM bloqueia servidores
-de nuvem, então essa coleta vai rodar num computador pessoal).
+Monitor de preços de passagens que manda por e-mail um relatório de cada
+varredura. Busca atual: **BER ⇄ GRU, econômica, ida e volta**, ida em 7, 8, 9,
+14 ou 15/jan/2027 e volta em 17, 18, 23 ou 24/jan/2027 (todas as 20 combinações).
 
 ## Como funciona
 
 1. **Varredura** (`flightwatch/sweep.py`), 2x por dia no GitHub Actions
-   (`.github/workflows/flight-watch.yml`): para cada par de datas do
-   `config.toml` (ida na sexta e volta no domingo 16 dias depois, qualquer
-   horário, com idas nos próximos ~6 meses) e cada cabine (econômica e
-   executiva), busca o menor preço de ida e volta no Google Flights **com 1 mala
-   despachada incluída** (`checked_bags` no config; o Google soma a taxa da mala
-   quando a tarifa não a inclui). São ~52
-   buscas, que levam ~5 min. O relatório traz companhias, conexões, horário de
-   saída e duração total da ida (voo + conexões).
+   (`.github/workflows/flight-watch.yml`): para cada combinação de datas do
+   `config.toml`, busca no Google Flights (biblioteca `faster-flights`) as idas
+   mais baratas e, para cada uma, as voltas correspondentes, montando
+   itinerários completos com preço total de ida e volta e o horário local de
+   saída e chegada de cada trecho, conexões e duração total.
 2. **Histórico**: cada busca vira uma linha em `data/cash/AAAA-MM.jsonl`, guardada
    na branch `flight-watch-data` (separada do código).
 3. **Detecção** (`flightwatch/detect.py`): referência = mediana dos menores preços
@@ -35,6 +31,8 @@ Os limites ficam em `config.toml`, seção `[alerts]`.
 pip install -r requirements.txt
 python -m flightwatch.sweep --data-dir data --limit 3 --no-email
 ```
+
+**Bagagem:** o Google Flights não informa se a tarifa inclui mala despachada; o relatório avisa que isso não foi verificado.
 
 Outros comandos: `python -m flightwatch.notify` (e-mail de teste),
 `python -m flightwatch.probe` (teste das fontes, inclusive LATAM).

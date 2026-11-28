@@ -30,8 +30,9 @@ def body(deals: list[Deal], origin: str, dest: str) -> tuple[str, str]:
         o = d.obs
         top = o.offers[0] if o.offers else {}
         cias = ", ".join(top.get("airlines", []))
-        stops = top.get("stops")
-        dep = (top.get("outbound_departure") or "")[-5:]
+        out = top.get("outbound") or {}
+        stops = out.get("stops")
+        dep = ((out.get("segments") or [{}])[0].get("dep") or "")[-5:]
         lines.append(
             f"- {CABIN_PT[o.cabin]} | {_d(o.outbound)} → {_d(o.inbound)} | {brl(o.min_price)} "
             f"(ref. {brl(d.baseline)}; {d.reason}) | {cias}, {stops} escala(s), saída {dep}\n  {o.url}")

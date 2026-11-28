@@ -28,6 +28,7 @@ def baseline_for(obs: Observation, history: list[Observation], rules: AlertRules
     for h in history:
         if (h.min_price is None or h.cabin != obs.cabin or h.source != obs.source
                 or h.pattern != obs.pattern or h.checked_bags != obs.checked_bags
+                or h.route != obs.route
                 or h.collected < cutoff
                 or months_apart(h.outbound, obs.outbound) > rules.season_months):
             continue
