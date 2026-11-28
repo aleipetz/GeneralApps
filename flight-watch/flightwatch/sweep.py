@@ -9,7 +9,7 @@ import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import config, dates, detect, digest, email_report, google_flights, notify, store
+from . import config, dates, detect, digest, email_report, google_flights, notify, store, trip_eval
 
 
 def search_once(cfg, trip, cabin) -> store.Observation:
@@ -17,10 +17,15 @@ def search_once(cfg, trip, cabin) -> store.Observation:
     resultados para uma data que tem voos, então resultado vazio também é
     repetido (até 3 tentativas no total)."""
     url = google_flights.build_query(cfg.origin, cfg.destination, trip, cabin).url()
+    rules = trip_eval.Rules.from_config(cfg)
     error, offers, attempts = None, [], 0
     for attempts in range(1, 4):
         try:
-            offers = google_flights.search(cfg.origin, cfg.destination, trip, cabin)
+            offers = google_flights.search(
+                cfg.origin, cfg.destination, trip, cabin,
+                pick_outbounds=lambda legs, prices: trip_eval.pick_outbounds(legs, prices, rules),
+                pick_returns=lambda o, legs, prices: trip_eval.pick_returns(o, legs, prices, rules),
+                evaluate=lambda o, r: trip_eval.evaluate(o, r, rules))
             error = None
         except Exception as e:
             error = f"{type(e).__name__}: {e}"[:200]
@@ -28,7 +33,7 @@ def search_once(cfg, trip, cabin) -> store.Observation:
             break
         if attempts < 3:
             time.sleep(random.uniform(6, 12))
-    keep = [o.to_dict() for o in offers[:4]]
+    keep = [o.to_dict() for o in offers[:10]]
     return store.Observation(
         ts=store.now_iso(), source="google_flights", cabin=cabin,
         outbound=trip.outbound.isoformat(), inbound=trip.inbound.isoformat(),
@@ -96,7 +101,8 @@ def main() -> None:
 
     sent = 0
     if cfg.report_mode == "digest" and not args.no_email:
-        subj, text, html, csv_bytes = digest.build(current, deals, cfg.origin, cfg.destination, cfg.cabins)
+        subj, text, html, csv_bytes = digest.build(current, deals, cfg.origin, cfg.destination, cfg.cabins,
+                                                   trip_eval.Rules.from_config(cfg))
         try:
             notify.send(subj, text, html, [(f"flight-watch-{date.today():%Y-%m-%d}.csv",
                                             csv_bytes, "text/csv")])

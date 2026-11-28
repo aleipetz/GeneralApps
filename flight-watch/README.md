@@ -1,8 +1,22 @@
 # flight-watch
 
 Monitor de preços de passagens que manda por e-mail um relatório de cada
-varredura. Busca atual: **BER ⇄ GRU, econômica, ida e volta**, ida em 7, 8, 9,
-14 ou 15/jan/2027 e volta em 17, 18, 23 ou 24/jan/2027 (todas as 20 combinações).
+varredura. Busca atual: **BER ⇄ GRU, econômica, ida e volta**, para o casamento
+de sáb 16/01/2027 em São Paulo (às 16h):
+
+- ida qui 7, sex 8 ou sáb 9/jan → volta dom 17 ou seg 18/jan;
+- ida qua 13, qui 14, sex 15 ou sáb 16/jan → volta dom 17, seg 18, sex 22, sáb 23 ou dom 24/jan.
+
+Cada itinerário é avaliado (`flightwatch/trip_eval.py`, seção `[trip]` do config):
+
+- **risco:** 🟢 chega antes do dia 16 · ⚠️ chega no dia 16 · ❌ chega depois do casamento (descartado);
+- **horas de trabalho perdidas:** expediente 9h–18h de Berlim, seg–sex, inclusive
+  trabalhando remoto do Brasil, contando 2h30 antes do voo e 1h30 depois do pouso;
+- **fins de semana no Brasil:** sábados e domingos passados lá (9h–18h).
+
+O e-mail mostra primeiro a melhor opção de cada perfil (segura sem folga, segura
+com folga, arriscada, mais fins de semana, mais barata), depois a matriz de
+preços ida × volta e todas as opções de cada combinação.
 
 ## Como funciona
 

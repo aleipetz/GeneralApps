@@ -5,14 +5,40 @@ origin = "BER"
 destination = "GRU"
 cabins = ["economy"]
 
-# Datas fixas: todas as combinações de ida × volta são buscadas.
-# (Sem estas listas, vale o padrão semanal de [[route.date_pattern]].)
-outbound_dates = ["2027-01-07", "2027-01-08", "2027-01-09", "2027-01-14", "2027-01-15"]
-return_dates = ["2027-01-17", "2027-01-18", "2027-01-23", "2027-01-24"]
-
 # Usado só quando não há datas fixas.
 min_days_ahead = 0
 max_days_ahead = 183
+
+# Janelas de datas: em cada uma, todas as combinações de ida × volta são buscadas.
+# Semana anterior (fica ~1 semana): ida qui 7, sex 8 ou sáb 9 → volta dom 17 ou seg 18.
+[[route.date_window]]
+outbound_dates = ["2027-01-07", "2027-01-08", "2027-01-09"]
+return_dates = ["2027-01-17", "2027-01-18"]
+
+# Semana do casamento: ida qua 13 a sáb 16 (arriscado) → volta dom 17 a dom 24.
+[[route.date_window]]
+outbound_dates = ["2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16"]
+return_dates = ["2027-01-17", "2027-01-18", "2027-01-22", "2027-01-23", "2027-01-24"]
+
+# Avaliação de cada itinerário para a viagem do casamento.
+[trip]
+event_name = "casamento"
+event_at = "2027-01-16T16:00"       # horário local do evento
+event_tz = "America/Sao_Paulo"
+# Expediente (no fuso do trabalho, inclusive trabalhando remoto do Brasil).
+work_tz = "Europe/Berlin"
+work_hours = [9, 18]
+work_days = [0, 1, 2, 3, 4]          # 0 = segunda ... 4 = sexta
+# Tempo antes do voo (deslocamento + aeroporto) e depois do pouso.
+buffer_before_min = 150
+buffer_after_min = 90
+# Um dia de fim de semana conta como "aproveitado no Brasil" se você está lá
+# entre estes horários locais.
+weekend_day_hours = [9, 18]
+
+[airports]   # fuso horário de cada aeroporto de origem/destino
+BER = "Europe/Berlin"
+GRU = "America/Sao_Paulo"
 
 [miles]
 program = "LATAM Pass"
