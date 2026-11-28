@@ -1,6 +1,9 @@
 """Fase 0: testa as fontes grátis com poucas buscas e imprime um resumo.
 
-Uso: python -m flightwatch.probe [saida/] [--latam-only]
+Uso: python -m flightwatch.probe [saida/] [--latam-only | --latam]
+
+Por padrão: amostra do Google Flights + teste A/B de bagagem (sem LATAM, que
+bloqueia servidores de nuvem). --latam inclui a LATAM; --latam-only só a LATAM.
 """
 import json
 import sys
@@ -15,6 +18,7 @@ from . import config, dates, google_flights, latam
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     latam_only = "--latam-only" in sys.argv
+    with_latam = latam_only or "--latam" in sys.argv
     outdir = Path(args[0] if args else "probe-out")
     outdir.mkdir(parents=True, exist_ok=True)
     cfg = config.load()
@@ -23,8 +27,31 @@ def main() -> None:
           f"{len(trips) * len(cfg.cabins)} buscas por varredura completa")
 
     # Amostra: ~1, 3 e 6 meses à frente, um de cada padrão.
-    sample = [trips[i] for i in (2, 3, 16, 17, 46) if i < len(trips)]
-    report = {"google_flights": [], "latam": []}
+    sample = [trips[i] for i in (1, 4, 8, 12) if i < len(trips)]
+    report = {"google_flights": [], "latam": [], "bags_ab": []}
+
+    # A/B de bagagem: mesma busca sem mala, com 1 mala e sem mala de novo.
+    # Se o filtro funciona, "com mala" fica >= "sem mala" e às vezes maior;
+    # a repetição sem mala mostra quanto o preço oscila sozinho.
+    if not latam_only:
+        for t in [trips[i] for i in range(2, min(len(trips), 14), 2)]:
+            res = []
+            for bags in (0, 1, 0):
+                try:
+                    offers = google_flights.search(cfg.origin, cfg.destination, t, "economy", bags)
+                except Exception as e:
+                    offers = []
+                    print("erro", e)
+                best = offers[0] if offers else None
+                res.append({"bags": bags, "price": best.price_brl if best else None,
+                            "airlines": best.airlines if best else None,
+                            "all": [(o.price_brl, o.airlines) for o in offers[:6]]})
+                time.sleep(3)
+            report["bags_ab"].append({"outbound": str(t.outbound), "runs": res})
+            print(f"[BAGS] {t.outbound} economy  sem mala={res[0]['price']} {res[0]['airlines']}  "
+                  f"com 1 mala={res[1]['price']} {res[1]['airlines']}  sem mala de novo={res[2]['price']}")
+            print(f"        opções sem mala: {res[0]['all']}")
+            print(f"        opções com mala: {res[1]['all']}")
 
     for t in ([] if latam_only else sample):
         for cabin in cfg.cabins:
@@ -46,7 +73,7 @@ def main() -> None:
                   f"{(best.airlines, best.stops, best.outbound_departure) if best else err}")
             time.sleep(2)
 
-    for cabin in cfg.cabins:
+    for cabin in (cfg.cabins if with_latam else []):
         try:
             s = latam.probe(cfg.origin, cfg.destination, sample[2], cabin, outdir)
         except Exception as e:
